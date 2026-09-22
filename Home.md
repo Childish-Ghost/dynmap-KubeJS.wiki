@@ -1,27 +1,14 @@
-# Dynmap-KubeJS Wiki
+# Dynmap-KubeJS
 
-本 Wiki 记录 [Dynmap-KubeJS](https://github.com/Childish-Ghost/dynmap-KubeJS) 这个分支的由来、改动细节与运维方法。
+[Dynmap](https://github.com/webbukkit/dynmap) for **Minecraft 1.20.1 / Forge** 的分支。
 
-**一句话**：Dynmap 的 Forge 端把命令注册在了 `ServerAboutToStartEvent`（对 Forge 1.19+ 来说太晚了），导致日志显示注册成功、命令却无法执行；本分支改为在 `RegisterCommandsEvent` 注册，恢复 `/dynmap` 等四个命令的原版用法。
+**改动**：Dynmap 的 Forge 端在 `ServerAboutToStartEvent` 注册命令，对 Forge 1.19+ 来说太晚 —— 日志显示注册成功，命令却无法执行。本分支改为在 `RegisterCommandsEvent` 注册。
 
----
+只保留 MC 1.20 / 1.20.1 Forge 平台。
 
-## 页面索引
+## 用法
 
-| 页面 | 内容 |
-|---|---|
-| **[命令注册时机修复](Command-Registration-Fix)** | **主要改动**：现象、根因、修复方案、字节码自证、实测方法 |
-| [渲染 API（保底手段）](Render-API-Patch) | 不依赖命令系统的 `apiRunCommand` / `apiAutoRender`，以及一路上的方案取舍 |
-| [构建与部署](Build-and-Deploy) | 环境要求、构建命令、仓库为何只留 forge-1.20、替换 jar、验证 |
-| [排查记录：DynmapBlockScan 触发看门狗](Startup-Hang-Diagnosis) | `Invalid modellist patch` 刷屏导致单 tick 超 60 秒的处理 |
-
----
-
-## 速查
-
-**下载**：[Releases](https://github.com/Childish-Ghost/dynmap-KubeJS/releases) 页面的 `Dynmap-3.6-forge-1.20.jar`
-
-**原版用法**（命令已修复，与官方文档完全一致）：
+与原版 Dynmap 完全一致：
 
 ```
 /dynmap radiusrender <world> <x> <z> <radius> [<map>]
@@ -31,9 +18,18 @@
 /dmap ...    /dmarker ...    /dynmapexp ...
 ```
 
-服务器控制台里**不要带前导 `/`**。
+服务器控制台不带前导 `/`。
 
-**保底配置**（`dynmap/configuration.txt`，不写则不启用自动渲染）：
+## 渲染 API
+
+不依赖命令系统，可作保底调用：
+
+```java
+DynmapMod.plugin.apiRunCommand("radiusrender world 0 0 1000 flat");
+DynmapMod.plugin.apiAutoRender();
+```
+
+配置 `dynmap/configuration.txt`：
 
 ```yaml
 autorender-radius: 1000
@@ -41,13 +37,33 @@ autorender-world: world
 autorender-map: flat
 ```
 
-**兼容性**：
+## 构建
+
+JDK 17：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
+.\gradlew.bat :forge-1.20:build --no-daemon
+```
+
+产物：`target/Dynmap-3.6-forge-1.20.jar`
+
+## 部署
+
+替换 `mods/` 里的 jar，配置沿用原版。`DynmapBlockScan` 无需改动。
+
+## 兼容性
 
 | | 版本 |
 |---|---|
 | Minecraft | 1.20 / 1.20.1 |
 | Forge | 46+（实测 47.4.16） |
 | Java | 17 |
-| DynmapBlockScan | 3.6-251（无需改动） |
+| DynmapBlockScan | 3.6-251，无需改动 |
 
-**基线**：上游 [webbukkit/dynmap](https://github.com/webbukkit/dynmap) 标签 `v3.6`（commit `cee25bc518`），只保留 `forge-1.20` 平台。
+## 链接
+
+- [命令注册修复](Command-Registration-Fix)
+- [仓库](https://github.com/Childish-Ghost/dynmap-KubeJS)
+- [Releases](https://github.com/Childish-Ghost/dynmap-KubeJS/releases)
+- [上游 Dynmap](https://github.com/webbukkit/dynmap)
