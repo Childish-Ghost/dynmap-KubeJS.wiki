@@ -3,10 +3,15 @@
 **概览**
 - [首页](Home)
 
-**文档**
-- [本次改动：渲染 API 补丁](Render-API-Patch)
+**主要改动**
+- [命令注册时机修复](Command-Registration-Fix)
+
+**保底手段**
+- [渲染 API](Render-API-Patch)
+
+**运维**
 - [构建与部署](Build-and-Deploy)
-- [排查记录：DynmapBlockScan 触发看门狗](Startup-Hang-Diagnosis)
+- [排查记录：看门狗](Startup-Hang-Diagnosis)
 
 **链接**
 - [仓库](https://github.com/Childish-Ghost/dynmap-KubeJS)

@@ -100,14 +100,18 @@ dependencies {
 
 ### 本分支的做法
 
-把 `settings.gradle` 收窄为这三个项目。
+把其余 **35 个平台模块从仓库直接删除**，`settings.gradle` 只保留这三个项目。
 
-**代价**：本分支无法再构建 Bukkit / Spigot / Fabric 目标。
+> 实操教训：仅仅"从 `settings.gradle` 移除"是不够的。被移除模块的目录仍留在仓库里，而那些目录中未跟踪的构建产物（例如 Loom 的 `build/loom-cache/` 里近千个 jar）会被 `git add -A` 一并提交进去。本仓库第一版精简提交就这样误加了 945 个文件，已重做。
+>
+> 因此本仓库的 `.gitignore` 增加了 `build/` 规则，防止任何模块的构建产物再次被提交。
 
-**恢复完整平台支持：**
+**恢复完整多平台源码：**
 
 ```bash
-git show v3.6:settings.gradle > settings.gradle
+git remote add upstream https://github.com/webbukkit/dynmap.git
+git fetch upstream --tags
+git checkout v3.6
 ```
 
 代价是重新面对上面那个多版本下载问题。
