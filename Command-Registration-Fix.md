@@ -2,17 +2,35 @@
 
 ## 问题
 
-Dynmap 的 Forge 端在 `ServerAboutToStartEvent` 注册命令，而 Forge 1.19+ 的正确时机是 `RegisterCommandsEvent`。节点进了 dispatcher（所以日志打印 `Register commands`），但没有进入游戏解析命令的那棵树，命令无法执行。
+Dynmap 的 Forge 端在 `ServerAboutToStartEvent` 注册命令，而正确时机是 `RegisterCommandsEvent`。
+
+关键在于 `/reload` 会**重建 `Commands` 并换掉 dispatcher**。上游只在启动时注册一次，节点随旧 dispatcher 一起被丢弃：
+
+```
+20:02:03.735  ServerAboutToStartEvent   → 上游 Dynmap 注册进 dispatcher #1
+20:02:09.275  Done (6.841s)!
+20:02:09.518  [Rcon: Reloading!]        → /reload，Commands #2 建立，dispatcher #1 被弃用
+20:02:09.972  RegisterCommandsEvent     → 本补丁在这里重新注册进 #2 ✅
+```
+
+reload 发生在**开服之后、玩家进服之前**，所以所有人拿到的命令树里都没有 `/dynmap`。日志里的 `Register commands` 是真的 —— 只是注册进了一个随后被替换的对象。
+
+**MCSManager 等面板会在开服后自动发一次 `/reload`，因此这个 bug 在这类服务器上必然出现。** 不自动 reload 的服务器不会触发，这也是它没成为广泛报告的 bug 的原因。
+
+完整触发链：
 
 ```
 WorldLoader.load / MinecraftServer 构造
   └─ ReloadableServerResources.loadResources
        └─ new Commands(...)
             └─ ForgeEventFactory.onCommandRegister(...)   ← RegisterCommandsEvent
-────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────────────────────
 DedicatedServer.initServer
   └─ ServerLifecycleHooks.handleServerAboutToStart(...)
-       └─ ServerAboutToStartEvent                        ← 原版 Dynmap 在这里注册
+       └─ ServerAboutToStartEvent        ← 上游在这里注册（只此一次）
+────────────────────────────────────────────────────────────────────────────
+/reload  →  新的 ReloadableServerResources  →  new Commands(...)
+                                              ↑ dispatcher 被替换，上游的注册丢失
 ```
 
 ## 变动位置
@@ -72,9 +90,11 @@ public void onRegisterCommands(RegisterCommandsEvent event) {
 
 四个命令类构造时传 `null` —— plugin 还不存在，靠 ⑤ 的延迟解析在执行时补上。
 
+该事件**每次 `Commands` 重建都会触发**，所以 `/reload` 之后会自动重新注册。
+
 ### ③ `DynmapMod.java` 152–160 · 诊断日志
 
-在原有的 `onServerStarting()` 末尾追加，用来判定注册是否被覆盖：
+在原有的 `onServerStarting()` 末尾追加，用来确认节点没有丢失：
 
 ```java
 CommandDispatcher<CommandSourceStack> live = server.getCommands().getDispatcher();
@@ -145,7 +165,30 @@ private DynmapPlugin plugin() {
 
 ## 验证
 
-产物自证（不启动服务器）：
+### 实测日志（Minecraft 1.20.1 / Forge 47.4.16）
+
+```
+20:01:33.878  Register commands (RegisterCommandsEvent): dynmap=true dmap=true dmarker=true dynmapexp=true rootchildren=210
+20:02:02.197  Starting minecraft server version 1.20.1
+20:02:03.735  Commands already registered at RegisterCommandsEvent      ← 幂等守卫生效
+20:02:03.737  [Dynmap] live dispatcher: dynmap=true dmap=true dmarker=true dynmapexp=true rootchildren=224
+20:02:09.275  Done (6.841s)!
+20:02:09.518  [Rcon: Reloading!]
+20:02:09.972  Register commands (RegisterCommandsEvent): dynmap=true dmap=true dmarker=true dynmapexp=true rootchildren=210
+```
+
+命令执行（控制台，`dynmap stats`）：
+
+```
+Tile Render Statistics:
+  world.ct:   processed=174,  rendered=174, updated=0, transparent=0
+  world.flat: processed=169,  rendered=169, updated=0, transparent=0
+  world.t:    processed=1483, rendered=1483, updated=0, transparent=0
+  TOTALS:     processed=1826, rendered=1826, updated=0, transparent=0
+  Cache hit rate: 92.72%
+```
+
+### 产物自证（不启动服务器）
 
 ```bash
 javap -p -classpath target/Dynmap-3.6-forge-1.20.jar org.dynmap.forge_1_20.DynmapMod | findstr RegisterCommands
@@ -155,16 +198,3 @@ javap -p -classpath target/Dynmap-3.6-forge-1.20.jar org.dynmap.forge_1_20.Dynma
 public static boolean commandsRegistered;
 public void onRegisterCommands(net.minecraftforge.event.RegisterCommandsEvent);
 ```
-
-启动后看日志：
-
-```bash
-sudo docker exec MCSM-b2628e grep -E 'Register commands|live dispatcher' /data/logs/latest.log
-```
-
-```
-[Dynmap] Register commands (RegisterCommandsEvent): dynmap=true dmap=true dmarker=true dynmapexp=true rootchildren=NN
-[Dynmap] live dispatcher: dynmap=true dmap=true dmarker=true dynmapexp=true rootchildren=NN
-```
-
-两行都是 `true` 即注册成功。若第二行为 `false`，说明游戏执行的 dispatcher 与注册时用的不是同一个实例。
